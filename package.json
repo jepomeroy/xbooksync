@@ -32,7 +32,7 @@
         "@types/react-dom": "^19.3.0",
         "@wxt-dev/auto-icons": "^1.1.2",
         "@wxt-dev/module-react": "^1.2.2",
-        "eslint": "^10.15.0",
+        "eslint": "^10.16.0",
         "eslint-plugin-react-hooks": "^7.1.1",
         "globals": "^17.14.0",
         "happy-dom": "^21.0.4",
