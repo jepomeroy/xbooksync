@@ -114,6 +114,29 @@
     "ghRepo": { "message": "GitHub Repo", "description": "Label for the repository dropdown." },
     "ghLoadingRepos": { "message": "Loading repos…", "description": "Placeholder while repositories load." },
     "ghSelectRepo": { "message": "Select a repo", "description": "Placeholder option in the repository dropdown." },
+    "ghGist": { "message": "GitHub Gist", "description": "Label for the gist dropdown." },
+    "ghLoadingGists": { "message": "Loading gists…", "description": "Placeholder while gists load." },
+    "ghSelectGist": { "message": "Select a gist", "description": "Placeholder option in the gist dropdown." },
+    "ghCreateGist": {
+        "message": "Create a new private gist",
+        "description": "Option in the gist dropdown that creates a new private gist to sync to."
+    },
+    "ghCreatingGist": {
+        "message": "Creating gist…",
+        "description": "Placeholder in the gist dropdown while a new gist is being created."
+    },
+    "ghNewGistName": {
+        "message": "Gist name",
+        "description": "Label for the text field holding the name of a gist about to be created."
+    },
+    "ghCreateGistButton": {
+        "message": "Create",
+        "description": "Button that creates the new gist with the name entered."
+    },
+    "ghCancelCreateGist": {
+        "message": "Cancel",
+        "description": "Button that closes the new-gist field without creating anything."
+    },
     "ghConnected": { "message": "Connected to GitHub.", "description": "Status after a successful GitHub connection." },
     "ghCodeExpired": {
         "message": "The device code expired before it was authorized.",

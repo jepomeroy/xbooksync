@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "저장소 선택"
     },
+    "ghGist": {
+        "message": "GitHub Gist"
+    },
+    "ghLoadingGists": {
+        "message": "Gist 불러오는 중…"
+    },
+    "ghSelectGist": {
+        "message": "Gist 선택"
+    },
+    "ghCreateGist": {
+        "message": "새 비공개 Gist 만들기"
+    },
+    "ghCreatingGist": {
+        "message": "Gist 만드는 중…"
+    },
+    "ghNewGistName": {
+        "message": "Gist 이름"
+    },
+    "ghCreateGistButton": {
+        "message": "만들기"
+    },
+    "ghCancelCreateGist": {
+        "message": "취소"
+    },
     "ghConnected": {
         "message": "GitHub에 연결되었습니다."
     },

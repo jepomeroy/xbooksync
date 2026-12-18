@@ -227,8 +227,9 @@ export type ReadData = {
 }
 
 /**
- * Contract every sync target implements. Implementations live one per file
- * alongside this — `gh-repo.ts`, `gh-gist.ts`, `nil-adapter.ts`; the `Storage`
+ * Contract every sync target implements. Implementations live one per file in
+ * `entrypoints/bookmarks/` — `gh-repo-adapter.ts`, `gh-gist-adapter.ts`,
+ * `nil-adapter.ts`; the `Storage`
  * singleton in `entrypoints/bookmarks/storage.ts` picks between them from the
  * {@link StorageBackend} the options page has stored.
  *

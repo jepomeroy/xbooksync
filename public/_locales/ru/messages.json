@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "Выберите репозиторий"
     },
+    "ghGist": {
+        "message": "Gist GitHub"
+    },
+    "ghLoadingGists": {
+        "message": "Загрузка gist’ов…"
+    },
+    "ghSelectGist": {
+        "message": "Выберите gist"
+    },
+    "ghCreateGist": {
+        "message": "Создать новый приватный gist"
+    },
+    "ghCreatingGist": {
+        "message": "Создание gist…"
+    },
+    "ghNewGistName": {
+        "message": "Название gist"
+    },
+    "ghCreateGistButton": {
+        "message": "Создать"
+    },
+    "ghCancelCreateGist": {
+        "message": "Отмена"
+    },
     "ghConnected": {
         "message": "Подключено к GitHub."
     },

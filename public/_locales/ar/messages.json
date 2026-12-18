@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "اختر مستودعًا"
     },
+    "ghGist": {
+        "message": "GitHub Gist"
+    },
+    "ghLoadingGists": {
+        "message": "جارٍ تحميل الـ Gists…"
+    },
+    "ghSelectGist": {
+        "message": "اختر Gist"
+    },
+    "ghCreateGist": {
+        "message": "إنشاء Gist خاص جديد"
+    },
+    "ghCreatingGist": {
+        "message": "جارٍ إنشاء الـ Gist…"
+    },
+    "ghNewGistName": {
+        "message": "اسم الـ Gist"
+    },
+    "ghCreateGistButton": {
+        "message": "إنشاء"
+    },
+    "ghCancelCreateGist": {
+        "message": "إلغاء"
+    },
     "ghConnected": {
         "message": "تم الاتصال بـ GitHub."
     },

@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "Chọn một kho"
     },
+    "ghGist": {
+        "message": "GitHub Gist"
+    },
+    "ghLoadingGists": {
+        "message": "Đang tải danh sách gist…"
+    },
+    "ghSelectGist": {
+        "message": "Chọn một gist"
+    },
+    "ghCreateGist": {
+        "message": "Tạo gist riêng tư mới"
+    },
+    "ghCreatingGist": {
+        "message": "Đang tạo gist…"
+    },
+    "ghNewGistName": {
+        "message": "Tên gist"
+    },
+    "ghCreateGistButton": {
+        "message": "Tạo"
+    },
+    "ghCancelCreateGist": {
+        "message": "Hủy"
+    },
     "ghConnected": {
         "message": "Đã kết nối với GitHub."
     },

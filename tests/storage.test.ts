@@ -75,8 +75,9 @@ const captureListeners = () => {
  * The credentials the live adapter is actually holding, read off the request it
  * issues rather than out of its private fields.
  *
- * A 404 with no known version is the adapter's "first use of this repo" path, so
- * this observes the request without provoking an error.
+ * Only the request matters, so the read's outcome is ignored. For the repo
+ * adapter a 404 with no known version is a harmless first run; for the gist
+ * adapter it is a missing gist, which throws.
  */
 const credentialsInUse = async (adapter: { read: (version: string) => Promise<unknown> }) => {
     const fetchMock = vi.fn().mockResolvedValue({
@@ -90,7 +91,7 @@ const credentialsInUse = async (adapter: { read: (version: string) => Promise<un
     const realFetch = globalThis.fetch
     globalThis.fetch = fetchMock as unknown as typeof fetch
     try {
-        await adapter.read('')
+        await adapter.read('').catch(() => undefined)
     } finally {
         globalThis.fetch = realFetch
     }
@@ -258,5 +259,67 @@ describe('adapter rebuilds', () => {
         // Only the storage-type watcher, which is how the profile finds its way
         // back to a real adapter.
         expect(listeners.count()).toBe(1)
+    })
+})
+
+describe('gist backend', () => {
+    /** State a profile holds once it is syncing with a GitHub gist. */
+    const seedGist = async (settings: SettingsModule, token: string, gist: string) => {
+        await settings.storageSetting.setValue(StorageBackend.GitHubGist)
+        await settings.ghAuthToken.setValue(token)
+        await settings.ghGist.setValue(gist)
+    }
+
+    it('builds the gist adapter around the stored gist and token', async () => {
+        const { Storage, settings } = modules
+        await seedGist(settings, 'tok-a', 'gist-a')
+
+        captureListeners()
+        const instance = await Storage.instance()
+        await settle()
+
+        const adapter = instance.getStorageAdapter()
+        expect(adapter.targetId).toBe('github-gist:gist-a')
+        await expect(credentialsInUse(adapter)).resolves.toEqual({
+            url: 'https://api.github.com/gists/gist-a',
+            authorization: 'Bearer tok-a',
+        })
+    })
+
+    it('rebuilds when a different gist is picked', async () => {
+        const { Storage, settings } = modules
+        await seedGist(settings, 'tok-a', 'gist-a')
+
+        const listeners = captureListeners()
+        const instance = await Storage.instance()
+        await settle()
+
+        await settings.ghGist.setValue('gist-b')
+        listeners.dispatch({ ghGist: { newValue: 'gist-b', oldValue: 'gist-a' } })
+        await settle()
+
+        expect(instance.getStorageAdapter().targetId).toBe('github-gist:gist-b')
+        // Storage type, plus the adapter's token and gist — no leaked pair.
+        expect(listeners.count()).toBe(3)
+    })
+
+    it('swaps watchers cleanly when switching from repo to gist', async () => {
+        const { Storage, settings } = modules
+        await seedGitHub(settings, 'tok-a', 'owner/repo-a')
+        await settings.ghGist.setValue('gist-a')
+
+        const listeners = captureListeners()
+        const instance = await Storage.instance()
+        await settle()
+
+        await settings.storageSetting.setValue(StorageBackend.GitHubGist)
+        listeners.dispatch({ storage: { newValue: StorageBackend.GitHubGist, oldValue: StorageBackend.GitHubRepo } })
+        await settle()
+
+        expect(instance.getStorageAdapter().providerId).toBe('github-gist')
+        expect(listeners.count()).toBe(3)
+
+        instance.cleanup()
+        expect(listeners.count()).toBe(0)
     })
 })

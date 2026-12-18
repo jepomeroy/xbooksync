@@ -10,8 +10,8 @@ store descriptions can't resolve relative paths.
 
 ```text
 XBookSync keeps your bookmarks in sync across Chrome and Firefox by writing them
-to a storage target you control — a GitHub repository — instead of a browser
-vendor's sync account.
+to a storage target you control — a GitHub repository or a secret GitHub Gist —
+instead of a browser vendor's sync account.
 
 Chrome sync and Firefox Sync each keep bookmarks locked inside their own account,
 and neither talks to the other. XBookSync treats your bookmark tree as a plain
@@ -21,13 +21,15 @@ any other file you own.
 
 WHAT IT DOES
 
-• Syncs your full bookmark tree to a GitHub repository you pick
+• Syncs your full bookmark tree to a GitHub repository or a secret gist you pick
+  — or creates the gist for you from the options page
 • Three-way merge — local and remote changes are both diffed against the last
   synced snapshot, so edits made in either browser survive a sync pass instead
   of one side clobbering the other
 • Scheduled background sync at an interval you set, plus a "Sync now" button
 • Conditional writes — a sync based on stale data is rejected rather than
-  silently overwriting a change another browser just made
+  silently overwriting a change another browser just made (for a gist, the
+  extension checks the revision itself just before writing)
 • Optional sorting, off by default — A–Z or Z–A, folders first or mixed in.
   Once on, your bookmarks are re-sorted after every sync, including the one
   that follows a bookmark you add or edit. It's set per browser, and replaces
@@ -38,8 +40,9 @@ WHAT IT DOES
   folders from the options page's Tools tab, with each item's folder path shown
   so you can pick which copy to keep
 • Sign in with the XBookSync GitHub App using GitHub's device flow — you paste
-  a code on github.com; the extension never asks for your password, and access
-  is scoped to only the repositories you choose to install it on
+  a code on github.com; the extension never asks for your password, and
+  repository access is scoped to only the repositories you choose to install it
+  on
 • One codebase for Chrome (Manifest V3) and Firefox
 
 GETTING STARTED
@@ -68,10 +71,17 @@ The short version:
 On your other browser, repeat steps 1, 2, 5 and 6 only — the app is already
 installed — and point it at the same repository.
 
+PREFER A GIST?
+
+Skip steps 3 and 4. In step 5 select "GitHub Gist" as the storage type and log
+in, then pick a secret gist or choose "Create a new private gist". A secret gist
+is unlisted rather than private — anyone with its URL can read it — so use a
+private repository if your bookmarks need to stay private.
+
 BACK UP FIRST
 
 XBookSync writes to your real bookmarks: a sync pass creates, moves and deletes
-them, and where two browsers disagree, the repository wins. With sorting on, it
+them, and where two browsers disagree, the repository or gist wins. With sorting on, it
 also reorders every folder. Take an export before you connect anything, in each
 browser, and keep it somewhere outside the browser:
 

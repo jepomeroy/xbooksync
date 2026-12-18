@@ -24,6 +24,7 @@ import { runSync } from '@/entrypoints/background'
 import { Storage } from '@/entrypoints/bookmarks/storage'
 import { NilStorageAdapter } from '@/entrypoints/bookmarks/nil-adapter'
 import {
+    selectSyncGist,
     selectSyncRepo,
     syncBaseBookmarks,
     syncLastSyncValueSetting,
@@ -37,6 +38,8 @@ const CHROME_BAR = 'Bookmarks bar'
 
 const REPO_A = 'github-repo:owner/repo-a'
 const REPO_B = 'github-repo:owner/repo-b'
+const GIST_A = 'github-gist:gist-a'
+const GIST_B = 'github-gist:gist-b'
 
 /**
  * In-memory sync target.
@@ -152,9 +155,7 @@ describe('labelling what a pass records', () => {
         seedLocal(onlyInA, localNew)
         await seedSyncedWith(REPO_A, tree(bar(bm(onlyInA.title, onlyInA.url)), other()), 'a-v1')
 
-        const repoA = new FakeTarget(REPO_A, remoteHolding(onlyInA), 'a-v1', () =>
-            selectSyncRepo('owner/repo-b'),
-        )
+        const repoA = new FakeTarget(REPO_A, remoteHolding(onlyInA), 'a-v1', () => selectSyncRepo('owner/repo-b'))
         await syncWith(repoA)
 
         // Re-recorded after the retarget, exactly as the race describes — but
@@ -173,9 +174,7 @@ describe('a pass whose stored state belongs to another target', () => {
         seedLocal(onlyInA, localNew)
         await seedSyncedWith(REPO_A, tree(bar(bm(onlyInA.title, onlyInA.url)), other()), 'a-v1')
 
-        await syncWith(
-            new FakeTarget(REPO_A, remoteHolding(onlyInA), 'a-v1', () => selectSyncRepo('owner/repo-b')),
-        )
+        await syncWith(new FakeTarget(REPO_A, remoteHolding(onlyInA), 'a-v1', () => selectSyncRepo('owner/repo-b')))
 
         const repoB = new FakeTarget(REPO_B, remoteHolding(onlyInB), 'b-v1')
         await syncWith(repoB)
@@ -287,5 +286,63 @@ describe('a targetless adapter', () => {
         await expect(syncWith(new NilStorageAdapter())).rejects.toThrow()
         expect(await syncStateTargetSetting.getValue()).toBe('')
         expect(await syncBaseBookmarks.getValue()).toBeNull()
+    })
+})
+
+/**
+ * Moving between backends, and between gists. Target names are qualified by
+ * provider, so a repo's state can never be mistaken for a gist's even if the
+ * two names happened to match.
+ */
+describe('switching between a repo and a gist', () => {
+    it('merges instead of deleting when moving from a repo to a gist', async () => {
+        // Switching the storage type alone clears nothing — only the target
+        // pickers do — so the repo's base is still standing when the first
+        // gist pass runs. The label is all that stops it reading as deletions.
+        seedLocal(onlyInA)
+        await seedSyncedWith(REPO_A, tree(bar(bm(onlyInA.title, onlyInA.url)), other()), 'a-v1')
+
+        const gist = new FakeTarget(GIST_A, remoteHolding(onlyInB), 'g-v1')
+        await syncWith(gist)
+
+        expect(gist.reads).toEqual([''])
+        expect(toolbar()).toEqual([onlyInA, onlyInB])
+        expect(await syncStateTargetSetting.getValue()).toBe(GIST_A)
+    })
+
+    it('merges instead of deleting when moving from a gist back to a repo', async () => {
+        seedLocal(onlyInB)
+        await seedSyncedWith(GIST_A, tree(bar(bm(onlyInB.title, onlyInB.url)), other()), 'g-v1')
+
+        await syncWith(new FakeTarget(REPO_A, remoteHolding(onlyInA), 'a-v1'))
+
+        expect(toolbar()).toEqual([onlyInB, onlyInA])
+        expect(await syncStateTargetSetting.getValue()).toBe(REPO_A)
+    })
+
+    it('seeds a fresh gist from the browser on its first pass', async () => {
+        // A gist created from the options page holds no bookmark file, so its
+        // read is the empty first-run answer and the browser's tree is pushed.
+        seedLocal(onlyInA)
+
+        const gist = new FakeTarget(GIST_A)
+        await syncWith(gist)
+
+        expect(JSON.stringify(gist.held())).toContain(onlyInA.url)
+        expect(await syncStateTargetSetting.getValue()).toBe(GIST_A)
+    })
+
+    it('merges instead of deleting after a pass finished against the old gist', async () => {
+        // The in-flight window, between two gists.
+        seedLocal(onlyInA, localNew)
+        await seedSyncedWith(GIST_A, tree(bar(bm(onlyInA.title, onlyInA.url)), other()), 'g-v1')
+
+        await syncWith(new FakeTarget(GIST_A, remoteHolding(onlyInA), 'g-v1', () => selectSyncGist('gist-b')))
+        expect(await syncStateTargetSetting.getValue()).toBe(GIST_A)
+
+        await syncWith(new FakeTarget(GIST_B, remoteHolding(onlyInB), 'gb-v1'))
+
+        expect(toolbar()).toEqual([onlyInA, localNew, onlyInB])
+        expect(await syncStateTargetSetting.getValue()).toBe(GIST_B)
     })
 })

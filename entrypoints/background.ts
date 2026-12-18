@@ -30,7 +30,12 @@ import { Alarm, TickAlarmName } from './bookmarks/alarm'
 import { Bookmarks } from './bookmarks/bookmarks'
 import { Storage } from './bookmarks/storage'
 import { applyRemote, diffBase, emptyDiffResult, hasModifications } from './bookmarks/sync'
-import { AppNotInstalledError, GitHubApiError, RemoteFileMissingError } from './bookmarks/gh-utils'
+import {
+    AppNotInstalledError,
+    GitHubApiError,
+    RemoteFileMissingError,
+    RemoteTargetMissingError,
+} from './bookmarks/gh-utils'
 import { EmptyRemoteError, NotConfiguredError } from '@/entrypoints/shared/types'
 import { syncErrorMessage } from '@/entrypoints/shared/syncutils'
 import { t } from '@/entrypoints/shared/i18n'
@@ -366,8 +371,17 @@ export const runSync = async (onSelfWrite?: (write: SelfWrite) => void): Promise
     await sortIfEnabled(onSelfWrite)
 }
 
-const classifySyncError = (error: unknown): SyncErrorKind => {
+/**
+ * Sorts a failed pass's error into the kind the popup, badge and notification
+ * are keyed on.
+ *
+ * Exported for tests.
+ *
+ * @param error - Whatever the pass threw.
+ */
+export const classifySyncError = (error: unknown): SyncErrorKind => {
     if (error instanceof RemoteFileMissingError) return SyncErrorKind.RemoteMissing
+    if (error instanceof RemoteTargetMissingError) return SyncErrorKind.RemoteMissing
     if (error instanceof EmptyRemoteError) return SyncErrorKind.RemoteMissing
     if (error instanceof NotConfiguredError) return SyncErrorKind.NotConfigured
     if (error instanceof AppNotInstalledError) return SyncErrorKind.AuthRequired

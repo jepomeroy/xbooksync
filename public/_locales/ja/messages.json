@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "リポジトリを選択"
     },
+    "ghGist": {
+        "message": "GitHub Gist"
+    },
+    "ghLoadingGists": {
+        "message": "Gist を読み込み中…"
+    },
+    "ghSelectGist": {
+        "message": "Gist を選択"
+    },
+    "ghCreateGist": {
+        "message": "新しい非公開 Gist を作成"
+    },
+    "ghCreatingGist": {
+        "message": "Gist を作成中…"
+    },
+    "ghNewGistName": {
+        "message": "Gist の名前"
+    },
+    "ghCreateGistButton": {
+        "message": "作成"
+    },
+    "ghCancelCreateGist": {
+        "message": "キャンセル"
+    },
     "ghConnected": {
         "message": "GitHub に接続しました。"
     },

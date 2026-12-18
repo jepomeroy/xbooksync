@@ -1,14 +1,14 @@
 # XBookSync
 
 A browser extension that keeps your bookmarks in sync across Chrome and Firefox by
-writing them to a storage target you control — starting with a GitHub repository —
+writing them to a storage target you control — a GitHub repository or a GitHub Gist —
 instead of a vendor account.
 
 > **Status: early development.** The sync engine works end to end against a **GitHub
-> repo**: it reads the browser's bookmark tree, three-way merges it against the target,
-> and writes the result back on a schedule. The other targets in the picker (Gist, GitLab
-> repo, S3) render a "not implemented yet" panel, and sync results are not yet surfaced
-> in the UI.
+> repo** and a **GitHub Gist**: it reads the browser's bookmark tree, three-way merges it
+> against the target, and writes the result back on a schedule. The other targets in the
+> picker (GitLab repo, S3) render a "not implemented yet" panel, and sync results are not
+> yet surfaced in the UI.
 
 ## Why
 
@@ -21,14 +21,14 @@ between browsers, versioned in Git, or backed up like any other file.
 
 | Capability          | Notes                                                                                        |
 | ------------------- | -------------------------------------------------------------------------------------------- |
-| **Storage targets** | GitHub repo (working) · GitHub Gist · GitLab repo · S3 (all planned)                         |
+| **Storage targets** | GitHub repo · GitHub Gist (working) · GitLab repo · S3 (planned)                             |
 | **Three-way merge** | Local and remote edits are diffed against the last-synced base, so both sides survive a pass |
 | **Scheduled sync**  | Configurable interval via the `alarms` API, with the last sync time surfaced in the popup    |
 | **Manual sync**     | Sync-now button in the popup                                                                 |
 | **GitHub App auth** | OAuth device flow — no client secret, no redirect URI                                        |
 | **Failure signals** | A toolbar badge on a failed sync, plus a desktop notification on Chrome when unpinned        |
 | **Cleanup tools**   | Find and delete empty folders and duplicate bookmarks from the options page's Tools tab      |
-| **Sorting**         | Optional A–Z / Z–A sort, folders first or mixed, re-applied at the end of every sync          |
+| **Sorting**         | Optional A–Z / Z–A sort, folders first or mixed, re-applied at the end of every sync         |
 | **Cross-browser**   | Built with [WXT](https://wxt.dev), targeting Chrome MV3 and Firefox MV2 from one source tree |
 
 The popup: sync and notification toggles, the last sync time, and the sync-now and
@@ -41,8 +41,9 @@ options buttons.
 - [Bun](https://bun.sh) (the repo ships a `bun.lock`; npm or pnpm work too if you'd
   rather regenerate the lockfile)
 - Chrome/Chromium or Firefox for development
-- A GitHub account, to authorize the XBookSync GitHub App and install it on the
-  repository you want to sync to — see [docs/github-setup.md](docs/github-setup.md)
+- A GitHub account, to authorize the XBookSync GitHub App — and, for a repo target, to
+  install it on the repository you want to sync to. See
+  [docs/github-setup.md](docs/github-setup.md)
 
 ## Getting started
 
@@ -68,6 +69,21 @@ there's no manual "load unpacked" step during development.
 
 ![The options page's Settings tab, connected to a GitHub repo](docs/Options.png)
 
+### Connecting a gist
+
+A gist needs no app installation and no repo: the bookmarks live in a `bookmarks.json`
+file inside a secret gist on your account.
+
+1. Open the extension's options page.
+2. Under **Storage Type**, select _GitHub Gist_ and click **Login**, as above.
+3. Pick an existing secret gist from the dropdown, or choose **Create a new private
+   gist**, edit the suggested name if you like, and click **Create**. Sync begins on the
+   next tick.
+
+Only secret gists are listed, so the picker never offers to put your bookmarks in a
+public one. A secret gist is unlisted rather than private, though: anyone who has its URL
+can read it. Use a private repo if that matters to you.
+
 > **Export your bookmarks first.** In every browser you connect, before installing:
 > `chrome://bookmarks` → the manager's **⋮** → _Export bookmarks_, or in Firefox
 > `Ctrl+Shift+O` → _Import and Backup_ → _Backup…_. A pass writes to the real bookmark
@@ -87,7 +103,8 @@ there's no manual "load unpacked" step during development.
 
 [**docs/github-setup.md**](docs/github-setup.md) walks all of this in detail — creating
 the account and the private repo, installing the app, choosing which repos it can reach,
-changing that list later, connecting a second browser, and troubleshooting.
+changing that list later, using a gist instead, connecting a second browser, and
+troubleshooting.
 
 ### Building
 
@@ -125,10 +142,10 @@ entrypoints/
     sort.ts                # sortIfEnabled: re-orders the browser's tree after each pass
     storage.ts             # Storage singleton; owns the active adapter
     alarm.ts               # tick alarm lifecycle
-    gh-repo-adapter.ts     # StorageAdapter for a GitHub repo (the working target)
-    gh-gist-adapter.ts     # StorageAdapter for a Gist (signatures only, throws)
+    gh-repo-adapter.ts     # StorageAdapter for a GitHub repo
+    gh-gist-adapter.ts     # StorageAdapter for a GitHub Gist
     gh-app-auth.ts         # GitHub App device flow
-    gh-utils.ts            # shared REST helpers: base64, pagination, repo discovery
+    gh-utils.ts            # shared REST helpers: base64, pagination, repo and gist discovery
     nil-adapter.ts         # no-op adapter used before the real one resolves
   shared/
     types.ts               # enums, the StorageAdapter contract, message types
@@ -172,6 +189,11 @@ Declared in `wxt.config.ts`:
 Plus host permissions for `github.com` and `api.github.com`. The GitHub App device
 flow needs no `identity` permission — it is plain `fetch` against github.com.
 
+A gist file over 1 MB is only partly inlined by the API, so the gist adapter downloads
+the full file from its raw URL on `gist.githubusercontent.com`. That host is not in the
+host permissions, so this depends on it answering cross-origin requests; it has not been
+verified. A bookmark file that large is several thousand bookmarks.
+
 ## How a sync works
 
 Bookmark node ids are per-profile, so two browsers holding the same bookmark agree on
@@ -192,7 +214,10 @@ deleted here":
 
 Every branch that writes ends by recording the new version token, the timestamp, and a
 fresh base. Writes are conditional on the revision they were based on, so a concurrent
-write from another browser is rejected rather than silently overwritten. An adapter that
+write from another browser is rejected rather than silently overwritten. (The Gist API
+has no conditional write, so the gist adapter re-reads the revision just before writing
+and refuses if it moved. That leaves a brief window where two browsers can still both
+write; the later write wins and the other browser picks it up on its next pass.) An adapter that
 throws aborts the pass with the version and base untouched, so the next tick retries
 from the same state.
 
@@ -254,19 +279,19 @@ All settings live in extension-local storage and are defined once in
 `entrypoints/shared/localsettings.ts`. Defaults are seeded on install, guarded by an
 `initialized` flag so an extension update never resets settings you have since changed.
 
-| Key                          | Type                  | Default     | Meaning                                              |
-| ---------------------------- | --------------------- | ----------- | ---------------------------------------------------- |
-| `local:storage`              | `StorageBackend`      | `None`      | Which storage target to sync with [^1]               |
-| `local:sortBookmarks`        | `boolean`             | `false`     | Sort the browser's bookmarks after every sync        |
-| `local:sortOrder`            | `SortOrder`           | `Ascending` | Sort direction, when sorting is on                   |
-| `local:sortFolders`          | `SortFolders`         | `FoldersFirst` | Folders ahead of bookmarks, or interleaved        |
-| `local:syncEnabled`          | `boolean`             | `true`      | Master switch for syncing                            |
-| `local:notificationsEnabled` | `boolean`             | Chrome only | Show a desktop notification when a sync fails [^2]   |
-| `local:syncrate`             | `number`              | `900`       | Seconds between automatic syncs                      |
-| `local:syncLastError`        | `SyncErrorType\|null` | `null`      | Last sync failure: kind, message, and when           |
-| `local:lastSyncDateTime`     | `string \| null`      | `null`      | ISO timestamp of the last sync that changed anything |
-| `local:lastSyncValue`        | `string`              | `''`        | Opaque revision token the target last reported       |
-| `local:baseBookmarks`        | `object \| null`      | `null`      | Base snapshot the next diff compares against         |
+| Key                          | Type                  | Default        | Meaning                                              |
+| ---------------------------- | --------------------- | -------------- | ---------------------------------------------------- |
+| `local:storage`              | `StorageBackend`      | `None`         | Which storage target to sync with [^1]               |
+| `local:sortBookmarks`        | `boolean`             | `false`        | Sort the browser's bookmarks after every sync        |
+| `local:sortOrder`            | `SortOrder`           | `Ascending`    | Sort direction, when sorting is on                   |
+| `local:sortFolders`          | `SortFolders`         | `FoldersFirst` | Folders ahead of bookmarks, or interleaved           |
+| `local:syncEnabled`          | `boolean`             | `true`         | Master switch for syncing                            |
+| `local:notificationsEnabled` | `boolean`             | Chrome only    | Show a desktop notification when a sync fails [^2]   |
+| `local:syncrate`             | `number`              | `900`          | Seconds between automatic syncs                      |
+| `local:syncLastError`        | `SyncErrorType\|null` | `null`         | Last sync failure: kind, message, and when           |
+| `local:lastSyncDateTime`     | `string \| null`      | `null`         | ISO timestamp of the last sync that changed anything |
+| `local:lastSyncValue`        | `string`              | `''`           | Opaque revision token the target last reported       |
+| `local:baseBookmarks`        | `object \| null`      | `null`         | Base snapshot the next diff compares against         |
 
 [^1]:
     A fresh profile starts on no backend at all, so it sits on the no-op adapter until
@@ -282,7 +307,7 @@ GitHub credentials are keyed separately, since they are per-target rather than g
 | ------------------- | -------- | ------- | -------------------------------------------- |
 | `local:ghAuthToken` | `string` | `''`    | User-to-server token; empty means signed out |
 | `local:ghRepo`      | `string` | `''`    | Target repo as `owner/name`                  |
-| `local:ghGist`      | `string` | `''`    | Gist id, for the unimplemented Gist backend  |
+| `local:ghGist`      | `string` | `''`    | Target gist's ID                             |
 
 Under `import.meta.env.DEV` only, `setDefaultSettings` also seeds the GitHub keys from
 `debugGitHubSettings`, so an unpacked build can sync without going through the device
@@ -313,14 +338,14 @@ adapter.
 
 To add a target: implement the interface in its own file under `entrypoints/bookmarks/`,
 add a variant to `StorageBackend`, add a case to `getStorageBackend`, add a case to the
-switch in `Storage.handleStorageChange`, and add an `<option>` plus a settings panel in
+switch in `Storage.rebuild`, and add an `<option>` plus a settings panel in
 `entrypoints/options/components/storage.tsx`.
 
 ## Code style
 
 Prettier (4-space indent, no semicolons, single quotes, 120 columns) and ESLint with
 `typescript-eslint` and `eslint-plugin-react-hooks`. Unused identifiers prefixed with `_`
-are allowed, which is how the not-yet-implemented adapter methods stay lint clean.
+are allowed, which is how the no-op adapter's unused parameters stay lint clean.
 
 ## Translations
 

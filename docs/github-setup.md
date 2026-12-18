@@ -1,9 +1,10 @@
 # Setting up GitHub as a sync target
 
 XBookSync stores your bookmarks as a single `bookmarks.json` file in a repository you
-own. This guide walks the whole path: creating the GitHub account, creating a private
-repo for the bookmarks, installing the XBookSync GitHub App, granting that app access to
-the repo, and picking the repo in the extension.
+own, or in a gist. This guide walks the whole path for a repo: creating the GitHub
+account, creating a private repo for the bookmarks, installing the XBookSync GitHub App,
+granting that app access to the repo, and picking the repo in the extension. A gist is
+quicker to set up — see [Using a gist instead](#using-a-gist-instead).
 
 Budget about ten minutes. Most of it happens on github.com; only the last two steps are
 in the extension.
@@ -20,6 +21,7 @@ in the extension.
 - [5. Sign in from the extension](#5-sign-in-from-the-extension)
 - [6. Select the repo in the extension](#6-select-the-repo-in-the-extension)
 - [Changing which repos are approved later](#changing-which-repos-are-approved-later)
+- [Using a gist instead](#using-a-gist-instead)
 - [Connecting a second browser](#connecting-a-second-browser)
 - [Disconnecting](#disconnecting)
 - [Troubleshooting](#troubleshooting)
@@ -32,8 +34,8 @@ Do this in **every** browser you plan to connect, before installing the extensio
 XBookSync does not keep a copy of what your bookmarks looked like before it started. It
 writes directly to the browser's real bookmark tree — a sync pass creates, moves, and
 deletes actual bookmarks — and once two browsers share a repo, a conflict resolves in the
-repository's favour: a bookmark you renamed locally takes the other side's title, and one
-deleted on the other browser is deleted here. That is the intended behaviour, but it
+repository's favor: a bookmark you renamed locally takes the other side's title, and one
+deleted on the other browser is deleted here. That is the intended behavior, but it
 means an unnoticed mistake — the wrong repo picked, or duplicates from leaving the
 browser's own sync running — is not something the repo's Git history can undo. The
 history only has what was already committed, and your pre-XBookSync tree never was.
@@ -93,7 +95,7 @@ Only bookmarks have to move over.
 
 Leaving both running duplicates your bookmarks, and not once. Each system delivers
 bookmarks the other has already delivered, and neither recognizes the other's copy as
-the same bookmark: XBookSync keys a node on its position plus its url or title, so a
+the same bookmark: XBookSync keys a node on its position plus its URL or title, so a
 second copy sitting in a different place is, as far as it can tell, a new bookmark to
 propagate. Every pass multiplies what the last one made.
 
@@ -189,8 +191,11 @@ The app requests these permissions, and GitHub lists them on the same screen:
 | ------------ | -------------- | ---------------------------------------------------------- |
 | **Contents** | Read and write | Read and commit `bookmarks.json` in the approved repos     |
 | **Metadata** | Read-only      | Mandatory for every GitHub App; lists the repos it can see |
+| **Gists**    | Read and write | List, create and update your gists, for the gist target    |
 
-The grant is scoped to the repositories you selected. Repos you did not select stay
+Gists is an account permission rather than a repository one: it covers the gists on the
+account that signs in, and is only used if you pick the gist target. The repository grant
+is scoped to the repositories you selected. Repos you did not select stay
 invisible to the app — it cannot enumerate them, read them, or write to them.
 
 ## 5. Sign in from the extension
@@ -253,6 +258,44 @@ Removing the currently selected repo from the grant does not clear the selection
 next sync fails with a permissions error instead. Pick a different repo in the dropdown
 after narrowing the grant.
 
+## Using a gist instead
+
+A gist can hold the bookmarks in place of a repo. It needs no repository and no repo
+grant: the app reaches gists through its **Gists** permission on the account that signs
+in. Do the [export](#before-you-start-export-your-bookmarks) and
+[browser-sync](#then-turn-off-the-browsers-own-bookmark-sync) steps first, as for a repo.
+
+1. Open the extension's options page and, under **Storage Type**, select **GitHub Gist**.
+2. Click **Login With GitHub** and complete the device flow as in
+   [step 5](#5-sign-in-from-the-extension). The sign-in is shared with the repo target,
+   so if you are already signed in there is nothing to do here.
+3. The **GitHub Gist** dropdown lists the secret gists on your account, by description.
+   Pick one, or choose **Create a new private gist**: a name field appears with
+   `XBookSync bookmarks` filled in. Change it if you like, then click **Create**.
+4. Syncing starts on the next tick, or right away from **Sync now** in the popup.
+
+A gist created here starts with just a `README.md`. The first sync adds `bookmarks.json`,
+and every sync that changes something adds a revision, which you can browse under the
+gist's **Revisions** tab.
+
+Things that differ from a repo:
+
+- **Secret, not private.** Only secret gists are listed, and the one the extension
+  creates is secret. A secret gist doesn't show up in search or on your profile, but
+  anyone who has its URL can read it. If your bookmarks must stay private, use a private
+  repo.
+- **No repo grant.** The gist list doesn't depend on which repos the app is installed on.
+- **Conflicts.** GitHub can't reject a gist write that is based on an old revision, so
+  the extension checks the revision itself just before writing. Two browsers writing at
+  the same moment can still both land; the later write wins, and the other browser
+  picks it up on its next pass.
+- **Very large bookmark files.** Above 1 MB, the extension downloads the file from
+  `gist.githubusercontent.com` instead of the API. That path has not been tested in a
+  browser; it would take several thousand bookmarks to reach it.
+
+To move a second browser onto the same gist, sign in there and pick the same gist from
+the dropdown. Don't create another one, or the two browsers sync to different files.
+
 ## Connecting a second browser
 
 The point of a shared repo is that two browsers sync through it, so repeat steps 5 and 6
@@ -275,8 +318,8 @@ changed.
 
 ## Disconnecting
 
-**Revoke Token** in the options page is local only. It clears the stored token, the repo
-selection, and the sync state in that browser. The authorization and the app installation
+**Remove Token** in the options page is local only. It clears the stored token, the repo
+and gist selections, and the sync state in that browser. The authorization and the app installation
 both remain on GitHub, so logging back in needs no re-authorization — convenient on your
 own machine, not enough on someone else's.
 
@@ -289,8 +332,8 @@ To sever it properly on GitHub's side:
   → **Authorized GitHub Apps** → XBookSync → **Revoke**. This invalidates the tokens
   themselves.
 
-Neither touches the repo or its history. Delete the repository separately if you want the
-bookmark data gone.
+Neither touches the repo, the gist or their history. Delete the repository or gist
+separately if you want the bookmark data gone.
 
 ## Troubleshooting
 
@@ -311,14 +354,27 @@ It isn't in the installation's repository access list. Add it per
 reload the options page.
 
 **Syncs fail with an authorization error.**
-The token expired or was revoked. Click **Revoke Token**, then **Login With GitHub** to
+The token expired or was revoked. Click **Remove Token**, then **Login With GitHub** to
 run the device flow again. The app installation and your repo selection survive this.
 
 **Syncs fail after I deleted `bookmarks.json`.**
 Deliberate: the extension refuses to treat a file that vanished as "every bookmark was
 deleted" and sync that back into the browser. Restore the file — `git revert` of the
-deleting commit is the safest route — or, if you meant to start over, revoke the token
-and reconnect, which clears the stored sync state along with it.
+deleting commit is the safest route; for a gist, copy the file's contents back from an
+earlier revision under the gist's **Revisions** tab — or, if you meant to start over,
+revoke the token and reconnect, which clears the stored sync state along with it.
+
+**The gist dropdown is empty.**
+The account has no secret gists yet; public gists are deliberately left out. Choose
+**Create a new private gist**. If loading fails with a permissions error instead, the app
+lacks the **Gists** permission, or you authorized before it was added: GitHub asks
+existing users to approve a new permission, so look for the request at
+[github.com/settings/applications](https://github.com/settings/applications), or click
+**Remove Token** and sign in again.
+
+**Syncs to a gist fail after I deleted the gist.**
+The extension doesn't recreate a deleted gist. Pick or create another one in the
+options page.
 
 **Bookmarks are duplicated, sometimes many times over.**
 Chrome Sync or Firefox Sync is still syncing bookmarks alongside XBookSync. Both deliver
@@ -356,7 +412,9 @@ Create the app at
 - **Webhook → Active** — untick. The extension polls; it has nothing to receive a webhook
   on.
 - **Repository permissions → Contents** — **Read and write**. Metadata read-only is added
-  automatically. Leave every other permission at _No access_.
+  automatically.
+- **Account permissions → Gists** — **Read and write**, for the gist target. Leave every
+  other permission at _No access_.
 - **Where can this GitHub App be installed?** — _Any account_ if others will use your
   fork, _Only on this account_ otherwise.
 
