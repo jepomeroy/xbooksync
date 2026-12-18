@@ -16,15 +16,46 @@ on:
         workflows: [CI]
         types: [completed]
         branches: [main]
+    # Also the recovery path when a run cannot simply be re-run (see the
+    # RECOVERY notes below): untick any store that already has this version and
+    # the rest of the release — remaining store, tag, GitHub Release — goes out
+    # without a version bump. Untick both to only tag and publish the release.
     workflow_dispatch:
+        inputs:
+            chrome:
+                description: Submit to the Chrome Web Store
+                type: boolean
+                default: true
+            firefox:
+                description: Submit to Firefox Add-ons
+                type: boolean
+                default: true
+
+# Two releases of the same version racing each other would both try to submit
+# and tag; queue them instead. Never cancel one in flight — a store submission
+# cut off halfway is worse than one that waits.
+concurrency:
+    group: release
+    cancel-in-progress: false
+
+# RECOVERY
+#
+# Each store is its own job, so one store failing (an expired agreement, a
+# rejected credential, an outage) no longer takes the other down with it, and
+# the tag and GitHub Release wait until every requested store has succeeded.
+#
+# - Same run, store failed: fix the cause, then "Re-run failed jobs". Jobs that
+#   succeeded are kept — the store that already accepted this version is not
+#   submitted to again — and the failed store re-runs with the very zips built
+#   the first time, followed by the tag and release.
+# - Run too old to re-run, or it was "Re-run all jobs": dispatch this workflow
+#   by hand from main, unticking the store(s) that already have the version.
+# - Tag or release step failed: "Re-run failed jobs", or dispatch with both
+#   stores unticked. Both steps skip whatever they already finished.
 
 jobs:
-    submit:
+    prepare:
         runs-on: ubuntu-latest
-        # Overrides the workflow-wide `read` for this job alone: the tag pushed
-        # at the end is the only thing here that writes to the repository.
-        permissions:
-            contents: write
         # `workflow_run` fires whatever CI concluded, so the conclusion check is
         # what actually gates the release rather than the trigger. The event
         # check narrows it to a real merge: CI also runs on `workflow_dispatch`,
@@ -34,6 +65,9 @@ jobs:
             github.event_name == 'workflow_dispatch' ||
             (github.event.workflow_run.conclusion == 'success' &&
             github.event.workflow_run.event == 'push')
+        outputs:
+            tag: ${{ steps.tag.outputs.tag }}
+            sha: ${{ steps.tag.outputs.sha }}
         steps:
             - name: Check Out
               uses: actions/checkout@v7
@@ -50,20 +84,29 @@ jobs:
               id: tag
               run: |
                   tag=$(jq -er .version package.json)
+                  sha=$(git rev-parse HEAD)
 
-                  # Checked here rather than beside the tag push at the end,
-                  # because this is the last point at which the run can still
-                  # fail cleanly. Past the submit step the packages are in the
-                  # stores' review queues and cannot be recalled, so a collision
-                  # discovered then would leave a release published under a
-                  # version this repository already has a tag for — and no way
-                  # to tell the two apart afterwards.
-                  if git ls-remote --exit-code --tags origin "refs/tags/${tag}" >/dev/null 2>&1; then
-                      echo "::error::${tag} already exists. Bump the version in package.json before releasing." >&2
+                  # Checked before anything reaches a store, because past that
+                  # point the packages are in review queues and cannot be
+                  # recalled. A tag on *this* commit is a recovery — an earlier
+                  # run got partway — and is allowed through; a tag on any other
+                  # commit means the version was never bumped.
+                  #
+                  # Peeled (`^{}`) first: for an annotated tag that line holds the
+                  # commit, while the plain ref holds the tag object.
+                  existing=$(git ls-remote --tags origin "refs/tags/${tag}^{}" "refs/tags/${tag}" \
+                      | sort -k2 -r | awk 'NR==1 {print $1}')
+
+                  if [ -n "${existing}" ] && [ "${existing}" != "${sha}" ]; then
+                      echo "::error::${tag} already exists on ${existing}. Bump the version in package.json before releasing." >&2
                       exit 1
+                  fi
+                  if [ -n "${existing}" ]; then
+                      echo "::notice::${tag} already points at ${sha}; continuing as a recovery run."
                   fi
 
                   echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+                  echo "sha=${sha}" >> "$GITHUB_OUTPUT"
 
             - name: Setup Bun
               uses: oven-sh/setup-bun@v2
@@ -86,11 +129,52 @@ jobs:
                   bun run zip
                   bun run zip:firefox
 
-            - name: Submit to stores
-              run: |
-                  bunx wxt submit \
-                    --chrome-zip .output/*-chrome.zip \
-                    --firefox-zip .output/*-firefox.zip --firefox-sources-zip .output/*-sources.zip
+            # Built once and shared, so both stores and the GitHub Release get
+            # the same bytes — including on a re-run, which reuses this run's
+            # artifact rather than rebuilding.
+            - name: Upload zips
+              uses: actions/upload-artifact@v7
+              with:
+                  name: extension-zips
+                  path: |
+                      .output/*-chrome.zip
+                      .output/*-firefox.zip
+                      .output/*-sources.zip
+                  if-no-files-found: error
+
+    submit-chrome:
+        needs: prepare
+        if: github.event_name != 'workflow_dispatch' || inputs.chrome
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check Out
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ needs.prepare.outputs.sha }}
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.4.x
+
+            - name: Cache Dependencies
+              uses: actions/cache@v6
+              with:
+                  path: ~/.bun/install/cache
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+                  restore-keys: ${{ runner.os }}-bun-
+
+            - name: Install Dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Download zips
+              uses: actions/download-artifact@v8
+              with:
+                  name: extension-zips
+                  path: .output
+
+            - name: Submit to Chrome Web Store
+              run: bunx wxt submit --chrome-zip .output/*-chrome.zip
               env:
                   CHROME_API_VERSION: ${{ vars.CHROME_API_VERSION }}
                   CHROME_EXTENSION_ID: ${{ secrets.CHROME_EXTENSION_ID }}
@@ -102,22 +186,93 @@ jobs:
                   CHROME_SKIP_REVIEW: ${{ vars.CHROME_SKIP_REVIEW }}
                   CHROME_PUBLISH_TYPE: ${{ vars.CHROME_PUBLISH_TYPE }}
                   CHROME_DEPLOY_PERCENTAGE: ${{ vars.CHROME_DEPLOY_PERCENTAGE }}
+
+    submit-firefox:
+        needs: prepare
+        if: github.event_name != 'workflow_dispatch' || inputs.firefox
+        runs-on: ubuntu-latest
+        steps:
+            - name: Check Out
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ needs.prepare.outputs.sha }}
+
+            - name: Setup Bun
+              uses: oven-sh/setup-bun@v2
+              with:
+                  bun-version: 1.4.x
+
+            - name: Cache Dependencies
+              uses: actions/cache@v6
+              with:
+                  path: ~/.bun/install/cache
+                  key: ${{ runner.os }}-bun-${{ hashFiles('bun.lock') }}
+                  restore-keys: ${{ runner.os }}-bun-
+
+            - name: Install Dependencies
+              run: bun install --frozen-lockfile
+
+            - name: Download zips
+              uses: actions/download-artifact@v8
+              with:
+                  name: extension-zips
+                  path: .output
+
+            - name: Submit to Firefox Add-ons
+              run: |
+                  bunx wxt submit \
+                    --firefox-zip .output/*-firefox.zip \
+                    --firefox-sources-zip .output/*-sources.zip
+              env:
                   FIREFOX_EXTENSION_ID: ${{ secrets.FIREFOX_EXTENSION_ID }}
                   FIREFOX_JWT_ISSUER: ${{ secrets.FIREFOX_JWT_ISSUER }}
                   FIREFOX_JWT_SECRET: ${{ secrets.FIREFOX_JWT_SECRET }}
                   FIREFOX_CHANNEL: ${{ vars.FIREFOX_CHANNEL }}
                   FIREFOX_SKIP_SUBMIT_REVIEW: ${{ vars.FIREFOX_SKIP_SUBMIT_REVIEW }}
 
-            # Last, and only on success: the tag is the record that this commit
-            # is what went to the stores, so it must not exist for a commit that
-            # failed on the way there. Tags pushed with GITHUB_TOKEN do not start
-            # further workflow runs, so this cannot loop back into CI.
+    release:
+        needs: [prepare, submit-chrome, submit-firefox]
+        # `always()` lets this run when a store job was deliberately skipped (a
+        # dispatch with that store unticked); the result checks still hold it
+        # back if either store failed or was cancelled. A failed store leaves
+        # this job skipped, and "Re-run failed jobs" brings it back once the
+        # store succeeds.
+        if: >-
+            always() &&
+            needs.prepare.result == 'success' &&
+            (needs.submit-chrome.result == 'success' || needs.submit-chrome.result == 'skipped') &&
+            (needs.submit-firefox.result == 'success' || needs.submit-firefox.result == 'skipped')
+        runs-on: ubuntu-latest
+        # Overrides the workflow-wide `read` for this job alone: the tag and
+        # release are the only things here that write to the repository.
+        permissions:
+            contents: write
+        env:
+            TAG: ${{ needs.prepare.outputs.tag }}
+            GH_TOKEN: ${{ github.token }}
+        steps:
+            - name: Check Out
+              uses: actions/checkout@v7
+              with:
+                  ref: ${{ needs.prepare.outputs.sha }}
+
+            - name: Download zips
+              uses: actions/download-artifact@v8
+              with:
+                  name: extension-zips
+                  path: .output
+
+            # Only once every requested store has accepted the build: the tag is
+            # the record that this commit is what went to the stores. Skipped if
+            # an earlier attempt already pushed it — `prepare` has verified it
+            # points at this same commit. Tags pushed with GITHUB_TOKEN do not
+            # start further workflow runs, so this cannot loop back into CI.
             - name: Tag the release
-              # Through the environment rather than interpolated into the script,
-              # so the value stays data instead of becoming shell syntax.
-              env:
-                  TAG: ${{ steps.tag.outputs.tag }}
               run: |
+                  if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+                      echo "${TAG} already pushed; skipping."
+                      exit 0
+                  fi
                   git config user.name 'github-actions[bot]'
                   git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
                   git tag -a "${TAG}" -m "Release ${TAG}"
@@ -125,23 +280,18 @@ jobs:
 
             # The zips are byte-for-byte what the stores received, so attaching
             # them is what lets a shipped version be inspected afterwards — the
-            # stores hand back no copy, and the build that produced them is gone
-            # with the runner.
-            #
-            # `--verify-tag` keeps this honest about its dependency: it refuses to
-            # invent a tag of its own if the push above somehow did not land. If
-            # this step is the one that fails, the tag is already pushed, so the
-            # collision check at the top will stop a re-run — recover by deleting
-            # the tag, or by creating the release by hand from the same zips.
+            # stores hand back no copy. `--verify-tag` refuses to invent a tag if
+            # the push above somehow did not land. If the release already exists
+            # (a recovery run), the assets are replaced instead of failing.
             - name: Publish GitHub Release
-              env:
-                  GH_TOKEN: ${{ github.token }}
-                  TAG: ${{ steps.tag.outputs.tag }}
               run: |
-                  gh release create "${TAG}" \
-                    --title "${TAG}" \
-                    --verify-tag \
-                    --generate-notes \
-                    .output/*-chrome.zip \
-                    .output/*-firefox.zip \
-                    .output/*-sources.zip
+                  assets=(.output/*-chrome.zip .output/*-firefox.zip .output/*-sources.zip)
+                  if gh release view "${TAG}" >/dev/null 2>&1; then
+                      gh release upload "${TAG}" --clobber "${assets[@]}"
+                  else
+                      gh release create "${TAG}" \
+                        --title "${TAG}" \
+                        --verify-tag \
+                        --generate-notes \
+                        "${assets[@]}"
+                  fi
