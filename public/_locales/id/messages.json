@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "Pilih repositori"
     },
+    "ghGist": {
+        "message": "Gist GitHub"
+    },
+    "ghLoadingGists": {
+        "message": "Memuat gist…"
+    },
+    "ghSelectGist": {
+        "message": "Pilih gist"
+    },
+    "ghCreateGist": {
+        "message": "Buat gist pribadi baru"
+    },
+    "ghCreatingGist": {
+        "message": "Membuat gist…"
+    },
+    "ghNewGistName": {
+        "message": "Nama gist"
+    },
+    "ghCreateGistButton": {
+        "message": "Buat"
+    },
+    "ghCancelCreateGist": {
+        "message": "Batal"
+    },
     "ghConnected": {
         "message": "Terhubung ke GitHub."
     },

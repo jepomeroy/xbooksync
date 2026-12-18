@@ -23,11 +23,36 @@
     white-space: nowrap;
 }
 
-/* The repo picker is a row of its own, not a third item auto-placed into the
-   column beside the login button. */
-.gh-repo-setting {
+/* The repo and gist pickers are a row of their own, not a third item
+   auto-placed into the column beside the login button. */
+.gh-repo-setting,
+.gh-gist-setting {
     padding-top: 1em;
     grid-column: 1 / -1;
+}
+
+/* Name field shown under the gist picker when creating a new gist. The form
+   generates no box, so its label and field row become the next row of the
+   `.setting` grid: the label in the label column, and the field starting at
+   the same left edge as the dropdown above it. */
+.gh-new-gist {
+    display: contents;
+}
+
+/* The input takes most of the row; the two buttons split what is left, but
+   never shrink below their own text. */
+.gh-new-gist-row {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) repeat(2, minmax(max-content, 1fr));
+    column-gap: 0.5em;
+    align-items: center;
+}
+
+.gh-new-gist-row input {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 6px;
+    border-radius: 4px;
 }
 
 .gh-messages {

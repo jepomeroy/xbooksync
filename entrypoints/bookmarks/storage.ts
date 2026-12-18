@@ -1,5 +1,6 @@
 import {
     ghAuthToken,
+    ghGist,
     ghRepo,
     registerSettingsWatcher,
     SettingsKeys,
@@ -8,6 +9,7 @@ import {
 } from '../shared/localsettings'
 import { StorageBackend, type StorageAdapter } from '@/entrypoints/shared/types'
 import { getGitHubToken } from './gh-app-auth'
+import { GitHubGistAdapter } from './gh-gist-adapter'
 import { GitHubRepoAdapter } from './gh-repo-adapter'
 import { NilStorageAdapter } from './nil-adapter'
 
@@ -150,9 +152,11 @@ export class Storage {
 
         let next: StorageAdapter
         switch (await storageSetting.getValue()) {
-            // case StorageBackend.GitHubGist:
+            case StorageBackend.GitHubGist:
+                next = await this.makeGitHubAdapter(ghGist, gist => new GitHubGistAdapter(getGitHubToken, gist))
+                break
             case StorageBackend.GitHubRepo:
-                next = await this.makeGHRepo()
+                next = await this.makeGitHubAdapter(ghRepo, repo => new GitHubRepoAdapter(getGitHubToken, repo))
                 break
             //     case StorageBackend.GitLabRepo:
             //     case StorageBackend.S3:
@@ -167,35 +171,44 @@ export class Storage {
     }
 
     /**
-     * Builds a {@link GitHubRepoAdapter} for the currently stored repo, and
-     * wires up its watchers.
+     * Builds a GitHub adapter — {@link GitHubRepoAdapter} or
+     * {@link GitHubGistAdapter} — for the currently stored target, and wires up
+     * its watchers.
      *
      * The adapter asks {@link getGitHubToken} for the token on every request,
      * which is what lets it ride through a refresh. The token is still read here
      * so a sign-in or sign-out caught in the window below queues a rebuild like
      * any other credential change.
      *
-     * Token and repo may both still be empty here — nothing blocks construction
-     * before the user has signed in, and the resulting requests simply fail.
+     * Token and target may both still be empty here — nothing blocks
+     * construction before the user has signed in, and the resulting requests
+     * simply fail.
      *
      * The re-read after `registerWatchers` closes the window where a write is
      * seen by neither path. On the first build after a worker start, and when
-     * swapping in from another backend, there are no token/repo watchers live
+     * swapping in from another backend, there are no token/target watchers live
      * while the values are being read, so a write landing then fires nothing —
      * and the adapter would hold a stale credential until some later change
      * happened to rebuild it. One check suffices: a write before it is visible
      * to the re-read, and a write after it reaches the watchers registered
      * above. Correcting it is left to a queued rebuild rather than a retry here,
      * so this cannot spin.
+     *
+     * @param location - The setting naming the target: {@link ghRepo} or
+     * {@link ghGist}. It must be the one the built adapter watches.
+     * @param build - Constructs the adapter for the target read from `location`.
      */
-    private makeGHRepo = async (): Promise<StorageAdapter> => {
+    private makeGitHubAdapter = async (
+        location: typeof ghRepo | typeof ghGist,
+        build: (target: string) => StorageAdapter,
+    ): Promise<StorageAdapter> => {
         const token = await ghAuthToken.getValue()
-        const repo = await ghRepo.getValue()
+        const target = await location.getValue()
 
-        const ghAdapter = new GitHubRepoAdapter(getGitHubToken, repo)
+        const ghAdapter = build(target)
         ghAdapter.registerWatchers(this.handleStorageChange)
 
-        if ((await ghAuthToken.getValue()) !== token || (await ghRepo.getValue()) !== repo) {
+        if ((await ghAuthToken.getValue()) !== token || (await location.getValue()) !== target) {
             void this.handleStorageChange()
         }
 

@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "Wybierz repozytorium"
     },
+    "ghGist": {
+        "message": "Gist GitHub"
+    },
+    "ghLoadingGists": {
+        "message": "Wczytywanie gistów…"
+    },
+    "ghSelectGist": {
+        "message": "Wybierz gist"
+    },
+    "ghCreateGist": {
+        "message": "Utwórz nowy prywatny gist"
+    },
+    "ghCreatingGist": {
+        "message": "Tworzenie gista…"
+    },
+    "ghNewGistName": {
+        "message": "Nazwa gista"
+    },
+    "ghCreateGistButton": {
+        "message": "Utwórz"
+    },
+    "ghCancelCreateGist": {
+        "message": "Anuluj"
+    },
     "ghConnected": {
         "message": "Połączono z GitHub."
     },

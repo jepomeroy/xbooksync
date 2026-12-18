@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "Bir depo seçin"
     },
+    "ghGist": {
+        "message": "GitHub Gist"
+    },
+    "ghLoadingGists": {
+        "message": "Gist’ler yükleniyor…"
+    },
+    "ghSelectGist": {
+        "message": "Bir gist seçin"
+    },
+    "ghCreateGist": {
+        "message": "Yeni gizli gist oluştur"
+    },
+    "ghCreatingGist": {
+        "message": "Gist oluşturuluyor…"
+    },
+    "ghNewGistName": {
+        "message": "Gist adı"
+    },
+    "ghCreateGistButton": {
+        "message": "Oluştur"
+    },
+    "ghCancelCreateGist": {
+        "message": "İptal"
+    },
     "ghConnected": {
         "message": "GitHub'a bağlandı."
     },

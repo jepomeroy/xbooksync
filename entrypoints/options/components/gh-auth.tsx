@@ -1,89 +1,72 @@
-import {
-    getGitHubToken,
-    loginWithGitHubApp,
-    INSTALL_URL,
-    type DeviceCodePrompt,
-} from '@/entrypoints/bookmarks/gh-app-auth'
-import { Fragment } from 'react'
+import { loginWithGitHubApp, INSTALL_URL, type DeviceCodePrompt } from '@/entrypoints/bookmarks/gh-app-auth'
+import { createContext, Fragment, type ReactNode } from 'react'
 import { FaGithub, FaRegCopy } from 'react-icons/fa6'
 
 import './gh-storage.css'
-import { disconnectGitHub, ghAuthToken, ghRepo, selectSyncRepo } from '@/entrypoints/shared/localsettings'
-import { AppNotInstalledError, fetchGitHubRepos } from '@/entrypoints/bookmarks/gh-utils'
+import { disconnectGitHub, ghAuthToken } from '@/entrypoints/shared/localsettings'
+import { AppNotInstalledError } from '@/entrypoints/bookmarks/gh-utils'
 import { t, tParts } from '@/entrypoints/shared/i18n'
 
 /**
- * Settings for the GitHub Repo sync target: GitHub App login via the device
- * flow, prompting the user to install the app when needed, and picking which
- * repo to sync to once a token is connected.
+ * What {@link GitHubAuth} hands the picker it wraps: a way to know when to
+ * fetch again, and a way to report how the fetch went.
  *
- * Named generically because the token is shared with the Gist target, but only
- * the repo picker is rendered — `storage.tsx` routes Gist to `Unimplemented`.
+ * The token itself is deliberately absent. Pickers only render while signed in,
+ * and their requests take the token from storage via `getGitHubToken`, so an
+ * expired one is refreshed first.
+ */
+export interface GitHubAuthState {
+    /**
+     * Bumped when the user asks for a recheck, such as after installing the app
+     * on github.com. Pickers list it as a dependency of their fetch effect.
+     */
+    refresh: number
+    /**
+     * Call when the picker's fetch succeeds. That success is the only proof the
+     * token works *and* reaches something, so only then does "Connected" show.
+     */
+    reportConnected: () => void
+    /**
+     * Call when the picker's fetch fails. An `AppNotInstalledError` becomes the
+     * install prompt; anything else goes to the status line.
+     */
+    reportError: (error: unknown) => void
+}
+
+/** Provided by {@link GitHubAuth} to its children; null outside one. */
+export const GitHubAuthContext = createContext<GitHubAuthState | null>(null)
+
+/**
+ * GitHub App sign-in shared by the GitHub sync targets: login via the device
+ * flow, the install prompt, and the status line. The target-specific picker
+ * comes in as `children`, so this component never knows whether it is wrapping
+ * the repo picker or the gist picker.
+ *
+ * `children` only render while there is a token, so a mounted picker can
+ * assume it is signed in. Signing out unmounts the picker, which drops its
+ * state along with it.
  *
  * Access needs two separate things, which is what most of the state here is
- * tracking: a token (the device flow) *and* an installation on an account
- * (a visit to github.com). Having one without the other is the normal first-run
- * state, not an error.
+ * tracking: a token (the device flow) *and*, for repos, an installation on an
+ * account (a visit to github.com). Having one without the other is the normal
+ * first-run state, not an error.
+ *
+ * Returns a fragment so the button and messages stay direct children of the
+ * `.storage-setting` grid.
+ *
+ * @param children - The picker for the selected target.
  */
-export default function GitHubSettings() {
+export default function GitHubAuth({ children }: { children: ReactNode }) {
+    const [token, setToken] = useState<string>('')
     const [prompt, setPrompt] = useState<DeviceCodePrompt | null>(null)
     const [status, setStatus] = useState<string>('')
-    const [token, setToken] = useState<string>('')
-    const [repo, setRepo] = useState<string>('')
-    const [repos, setRepos] = useState<string[]>([])
     const [needsInstall, setNeedsInstall] = useState(false)
-    // Bumped to re-run the repo fetch after the user installs the app, which
-    // happens on github.com and so can't notify us on its own.
     const [refresh, setRefresh] = useState(0)
 
-    // Hydrate from token on mount.
+    // Hydrate the signed-in state from storage on mount.
     useEffect(() => {
         ghAuthToken.getValue().then(data => setToken(data))
-        ghRepo.getValue().then(data => setRepo(data))
     }, [])
-
-    // Load the repo list once there's a token to load it with. Clearing on
-    // revoke is handled there rather than here, so the effect never sets state
-    // synchronously.
-    useEffect(() => {
-        if (token === '') return
-
-        let cancelled = false
-
-        // The token state only says whether we're signed in; the request takes
-        // its token from storage so an expired one is refreshed first.
-        fetchGitHubRepos(getGitHubToken)
-            .then(names => {
-                if (cancelled) return
-
-                setRepos(names)
-                // A recheck that succeeds has to take the prompt down itself —
-                // the visibility-driven path never cleared it on the way in.
-                setNeedsInstall(false)
-                // Reaching here means the token works *and* the app is installed,
-                // which is the only point at which "connected" is honest. Set on
-                // every load, not just at login, so it survives a reload.
-                setStatus(t('ghConnected'))
-            })
-            .catch(error => {
-                if (cancelled) return
-
-                // A missing installation isn't a failure the user can read their
-                // way out of, so it gets the install prompt instead of the
-                // status line.
-                if (error instanceof AppNotInstalledError) {
-                    setNeedsInstall(true)
-                    // Drop any stale "Connected" left over from a previous load.
-                    setStatus('')
-                } else {
-                    setStatus(error instanceof Error ? error.message : String(error))
-                }
-            })
-
-        return () => {
-            cancelled = true
-        }
-    }, [token, refresh])
 
     // The install happens on github.com in another tab, so the user returning to
     // this page is the only signal we get that it might be done. Only listen
@@ -99,6 +82,24 @@ export default function GitHubSettings() {
 
         return () => document.removeEventListener('visibilitychange', recheck)
     }, [needsInstall])
+
+    // Memoized so pickers don't re-render on every render of this component.
+    // The callbacks only call state setters, which never change identity, so
+    // `refresh` is the only dependency.
+    const ctx = useMemo(
+        () => ({
+            refresh,
+            reportConnected: () => {
+                setNeedsInstall(false)
+                setStatus(t('ghConnected'))
+            },
+            reportError: (e: unknown) =>
+                e instanceof AppNotInstalledError
+                    ? (setNeedsInstall(true), setStatus(''))
+                    : setStatus(e instanceof Error ? e.message : String(e)),
+        }),
+        [refresh],
+    )
 
     /** Copies the device-flow user code, so it can be pasted on GitHub's verification page. */
     const copyToClipboard = async (userCode: string) => {
@@ -123,28 +124,11 @@ export default function GitHubSettings() {
         browser.tabs.create({ url: INSTALL_URL })
     }
 
-    /** Re-runs the repo fetch once the user has finished installing on GitHub. */
+    /** Asks the picker to fetch again once the user has finished installing on GitHub. */
     const handleRecheckClick = () => {
         setNeedsInstall(false)
         setStatus('')
         setRefresh(count => count + 1)
-    }
-
-    /**
-     * Persists the newly selected repo.
-     *
-     * {@link selectSyncRepo} owns the write, along with the ordering it depends
-     * on: the storage adapter watches {@link ghRepo} and rebuilds itself when it
-     * changes, so the previous repo's sync state has to be cleared first.
-     *
-     * @param e - Change event from the repo `<select>`; its value is the repo's
-     * `owner/name`, or `''` for the placeholder option.
-     */
-    const handleRepoChange = async (e: React.ChangeEvent<HTMLSelectElement>) => {
-        const repo = e.target.value
-
-        setRepo(repo)
-        await selectSyncRepo(repo)
     }
 
     /** Runs the GitHub App device-flow login and stores the resulting token. */
@@ -161,7 +145,8 @@ export default function GitHubSettings() {
             setToken(token)
             setPrompt(null)
             // No "Connected" here — a token alone doesn't mean the app can reach
-            // anything. The repo fetch this kicks off decides that.
+            // anything. The picker's fetch, which mounting it kicks off, decides
+            // that through `reportConnected`.
         } catch (error) {
             setPrompt(null)
             setStatus(error instanceof Error ? error.message : String(error))
@@ -169,7 +154,8 @@ export default function GitHubSettings() {
     }
 
     /**
-     * Clears the stored token, repo, and any derived UI state.
+     * Clears the stored connection and this component's UI state. The picker's
+     * state goes with it, because the picker unmounts once the token is gone.
      *
      * Local only, despite the name: the grant on GitHub's side and the app
      * installation both remain, so logging back in needs no re-authorization.
@@ -181,8 +167,6 @@ export default function GitHubSettings() {
     const revokeToken = async () => {
         await disconnectGitHub()
         setToken('')
-        setRepo('')
-        setRepos([])
         setNeedsInstall(false)
         setStatus('')
     }
@@ -245,24 +229,7 @@ export default function GitHubSettings() {
                     </p>
                 )}
             </div>
-            {token && (
-                <div className='setting gh-repo-setting'>
-                    <label htmlFor='gh-repo'>{t('ghRepo')}</label>
-                    <select
-                        id='gh-repo'
-                        value={repo}
-                        onChange={handleRepoChange}
-                        style={{ width: '100%', padding: '6px', borderRadius: '4px' }}
-                    >
-                        <option value=''>{repos.length === 0 ? t('ghLoadingRepos') : t('ghSelectRepo')}</option>
-                        {repos.map(name => (
-                            <option key={name} value={name}>
-                                {name}
-                            </option>
-                        ))}
-                    </select>
-                </div>
-            )}
+            {token && <GitHubAuthContext value={ctx}>{children}</GitHubAuthContext>}
         </>
     )
 }

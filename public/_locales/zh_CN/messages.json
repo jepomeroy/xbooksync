@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "选择仓库"
     },
+    "ghGist": {
+        "message": "GitHub Gist"
+    },
+    "ghLoadingGists": {
+        "message": "正在加载 Gist…"
+    },
+    "ghSelectGist": {
+        "message": "选择 Gist"
+    },
+    "ghCreateGist": {
+        "message": "新建私有 Gist"
+    },
+    "ghCreatingGist": {
+        "message": "正在创建 Gist…"
+    },
+    "ghNewGistName": {
+        "message": "Gist 名称"
+    },
+    "ghCreateGistButton": {
+        "message": "创建"
+    },
+    "ghCancelCreateGist": {
+        "message": "取消"
+    },
     "ghConnected": {
         "message": "已连接到 GitHub。"
     },

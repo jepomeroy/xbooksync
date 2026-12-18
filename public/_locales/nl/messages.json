@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "Kies een repository"
     },
+    "ghGist": {
+        "message": "GitHub-gist"
+    },
+    "ghLoadingGists": {
+        "message": "Gists laden…"
+    },
+    "ghSelectGist": {
+        "message": "Kies een gist"
+    },
+    "ghCreateGist": {
+        "message": "Nieuwe privégist maken"
+    },
+    "ghCreatingGist": {
+        "message": "Gist maken…"
+    },
+    "ghNewGistName": {
+        "message": "Gistnaam"
+    },
+    "ghCreateGistButton": {
+        "message": "Maken"
+    },
+    "ghCancelCreateGist": {
+        "message": "Annuleren"
+    },
     "ghConnected": {
         "message": "Verbonden met GitHub."
     },

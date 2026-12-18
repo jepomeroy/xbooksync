@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "एक रिपॉज़िटरी चुनें"
     },
+    "ghGist": {
+        "message": "GitHub Gist"
+    },
+    "ghLoadingGists": {
+        "message": "Gist लोड हो रहे हैं…"
+    },
+    "ghSelectGist": {
+        "message": "एक Gist चुनें"
+    },
+    "ghCreateGist": {
+        "message": "नया निजी Gist बनाएँ"
+    },
+    "ghCreatingGist": {
+        "message": "Gist बनाया जा रहा है…"
+    },
+    "ghNewGistName": {
+        "message": "Gist का नाम"
+    },
+    "ghCreateGistButton": {
+        "message": "बनाएँ"
+    },
+    "ghCancelCreateGist": {
+        "message": "रद्द करें"
+    },
     "ghConnected": {
         "message": "GitHub से कनेक्ट हो गया।"
     },

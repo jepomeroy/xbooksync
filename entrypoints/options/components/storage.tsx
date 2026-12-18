@@ -2,18 +2,21 @@ import { useState, useEffect } from '#imports'
 
 import { storageSetting } from '@/entrypoints/shared/localsettings'
 import { getStorageBackend, StorageBackend } from '@/entrypoints/shared/types'
-import GitHubSettings from './gh-storage'
 import Unimplemented from './unimplemented'
 import NoSelection from './no-selection'
 import { t } from '@/entrypoints/shared/i18n'
+import GitHubAuth from './gh-auth'
+import GitHubGistPicker from './gh-gist-storage'
+import GitHubRepoPicker from './gh-repo-storage'
 
 /**
  * Storage-target picker plus the settings for whichever target is selected.
  *
- * Only {@link StorageBackend.GitHubRepo} has settings today; every other target,
- * Gist included, renders {@link Unimplemented}. The picker still offers all four
- * so the roadmap is visible — but note nothing stops the user selecting one and
- * persisting it, which leaves the background worker on its previous adapter.
+ * The two GitHub targets share one sign-in: each renders `GitHubAuth` wrapped
+ * around its own picker. GitLab and S3 render {@link Unimplemented}. The picker
+ * still offers all four so the roadmap is visible — but note nothing stops the
+ * user selecting an unfinished one and persisting it, which leaves the
+ * background worker on the no-op adapter, so nothing syncs.
  */
 export default function Storage() {
     const [selectedOption, setSelectedOption] = useState(StorageBackend.GitHubRepo)
@@ -42,7 +45,17 @@ export default function Storage() {
             case StorageBackend.None:
                 return <NoSelection />
             case StorageBackend.GitHubRepo:
-                return <GitHubSettings />
+                return (
+                    <GitHubAuth>
+                        <GitHubRepoPicker />
+                    </GitHubAuth>
+                )
+            case StorageBackend.GitHubGist:
+                return (
+                    <GitHubAuth>
+                        <GitHubGistPicker />
+                    </GitHubAuth>
+                )
             default:
                 return <Unimplemented />
         }

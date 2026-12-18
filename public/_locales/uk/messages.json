@@ -152,6 +152,30 @@
     "ghSelectRepo": {
         "message": "Виберіть репозиторій"
     },
+    "ghGist": {
+        "message": "Gist GitHub"
+    },
+    "ghLoadingGists": {
+        "message": "Завантаження gist’ів…"
+    },
+    "ghSelectGist": {
+        "message": "Виберіть gist"
+    },
+    "ghCreateGist": {
+        "message": "Створити новий приватний gist"
+    },
+    "ghCreatingGist": {
+        "message": "Створення gist…"
+    },
+    "ghNewGistName": {
+        "message": "Назва gist"
+    },
+    "ghCreateGistButton": {
+        "message": "Створити"
+    },
+    "ghCancelCreateGist": {
+        "message": "Скасувати"
+    },
     "ghConnected": {
         "message": "Підключено до GitHub."
     },

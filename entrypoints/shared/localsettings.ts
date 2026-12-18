@@ -256,6 +256,30 @@ export const resetSyncState = async () => {
 }
 
 /**
+ * Points syncing at a different Gist.
+ *
+ * The order matters: {@link ghGist} is watched, and writing it is what makes
+ * `Storage` rebuild its adapter around the new gist. Clearing the old gist's
+ * sync state first means the rebuilt adapter is not handed an ancestor belonging
+ * to somewhere else — reversing these two steps hands it one directly.
+ *
+ * It is not sufficient on its own, though, and was never meant to be read that
+ * way. A sync pass already in flight holds the old adapter and the old base in
+ * memory, and finishes by re-recording both after this function returns; the
+ * adapter rebuild is queued and asynchronous, so a pass starting *after* this
+ * one returns can still be handed the outgoing adapter. Neither is closed by
+ * ordering two writes. What covers them is {@link syncStateTargetSetting}: such
+ * a pass labels what it records with the target it actually used, and the next
+ * pass discards state labelled for anywhere else.
+ *
+ * @param gist - Target gist's ID, or `''` to select none.
+ */
+export const selectSyncGist = async (gist: string) => {
+    await resetSyncState()
+    await ghGist.setValue(gist)
+}
+
+/**
  * Points syncing at a different repository.
  *
  * The order matters: {@link ghRepo} is watched, and writing it is what makes
@@ -280,8 +304,8 @@ export const selectSyncRepo = async (repo: string) => {
 }
 
 /**
- * Clears the local GitHub connection: tokens, repo, and the sync state that
- * described them.
+ * Clears the local GitHub connection: tokens, repo, gist, and the sync state
+ * that described them.
  *
  * Local only — the grant on GitHub's side and the app installation both remain,
  * so logging back in needs no re-authorization.
@@ -290,7 +314,7 @@ export const selectSyncRepo = async (repo: string) => {
  * {@link selectSyncRepo} — and with the same caveat: it narrows the window
  * rather than closing it, and {@link syncStateTargetSetting} is what actually
  * closes it. Note this also drops the base when the user reconnects to the
- * *same* repo, where it was still accurate — the cost is that a bookmark
+ * *same* repo or gist, where it was still accurate — the cost is that a bookmark
  * deleted locally while disconnected returns from the target instead of
  * propagating as a deletion. That is the safe direction to be wrong in.
  */
@@ -301,6 +325,7 @@ export const disconnectGitHub = async () => {
     await ghRefreshToken.removeValue()
     await ghRefreshTokenExpiresAt.removeValue()
     await ghRepo.removeValue()
+    await ghGist.removeValue()
 }
 
 /**

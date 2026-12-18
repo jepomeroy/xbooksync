@@ -22,9 +22,11 @@ import {
     disconnectGitHub,
     GitHubSettingsKeys,
     ghAuthToken,
+    ghGist,
     ghRepo,
     registerSettingsWatcher,
     resetSyncState,
+    selectSyncGist,
     selectSyncRepo,
     syncBaseBookmarks,
     syncLastSyncValueSetting,
@@ -40,6 +42,15 @@ const seedSyncedWith = async (repo: string, version: string) => {
     await syncLastSyncValueSetting.setValue(version)
     await syncBaseBookmarks.setValue(tree(bar(bm('OnlyInA', 'https://a.dev')), other()))
     await syncStateTargetSetting.setValue(`github-repo:${repo}`)
+}
+
+/** State a profile holds after syncing happily with one gist. */
+const seedSyncedWithGist = async (gist: string, version: string) => {
+    await ghGist.setValue(gist)
+    await ghAuthToken.setValue('token')
+    await syncLastSyncValueSetting.setValue(version)
+    await syncBaseBookmarks.setValue(tree(bar(bm('OnlyInA', 'https://a.dev')), other()))
+    await syncStateTargetSetting.setValue(`github-gist:${gist}`)
 }
 
 /** Lets queued storage-change callbacks run. */
@@ -145,7 +156,70 @@ describe('selectSyncRepo', () => {
     })
 })
 
+describe('selectSyncGist', () => {
+    it('stores the new gist', async () => {
+        await seedSyncedWithGist('gist-a', 'rev-from-gist-a')
+
+        await selectSyncGist('gist-b')
+
+        expect(await ghGist.getValue()).toBe('gist-b')
+    })
+
+    it('drops the previous gist base and version', async () => {
+        // The same data-loss path as for repos: gist A's base read against gist
+        // B lists every bookmark B lacks as deleted.
+        await seedSyncedWithGist('gist-a', 'rev-from-gist-a')
+
+        await selectSyncGist('gist-b')
+
+        expect(await syncLastSyncValueSetting.getValue()).toBe('')
+        expect(await syncBaseBookmarks.getValue()).toBeNull()
+        expect(await syncStateTargetSetting.getValue()).toBe('')
+    })
+
+    it('has already cleared them by the time the gist key changes', async () => {
+        // `Storage` rebuilds the gist adapter off this key, so reversing the two
+        // writes in `selectSyncGist` fails this.
+        await seedSyncedWithGist('gist-a', 'rev-from-gist-a')
+        const observed = captureStateWhenKeyChanges('probe-gist', GitHubSettingsKeys.ghGist)
+
+        await selectSyncGist('gist-b')
+        await settle()
+        unregisterSettingsWatcher('probe-gist')
+
+        expect(observed()).toEqual({ version: '', base: null, target: '' })
+    })
+
+    it('clears state when the gist is deselected, too', async () => {
+        await seedSyncedWithGist('gist-a', 'rev-from-gist-a')
+
+        await selectSyncGist('')
+
+        expect(await ghGist.getValue()).toBe('')
+        expect(await syncBaseBookmarks.getValue()).toBeNull()
+    })
+
+    it('leaves the repo selection alone', async () => {
+        await ghRepo.setValue('owner/repo-a')
+
+        await selectSyncGist('gist-b')
+
+        expect(await ghRepo.getValue()).toBe('owner/repo-a')
+    })
+})
+
 describe('disconnectGitHub', () => {
+    it('clears the gist selection along with the repo', async () => {
+        await seedSyncedWithGist('gist-a', 'rev-from-gist-a')
+        await ghRepo.setValue('owner/repo-a')
+
+        await disconnectGitHub()
+
+        expect(await ghGist.getValue()).toBe('')
+        expect(await ghRepo.getValue()).toBe('')
+        expect(await syncBaseBookmarks.getValue()).toBeNull()
+    })
+
     it('clears the credentials and the sync state together', async () => {
         await seedSyncedWith('owner/repo-a', 'sha-from-repo-a')
 
