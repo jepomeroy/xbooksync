@@ -141,6 +141,8 @@ jobs:
                       .output/*-firefox.zip
                       .output/*-sources.zip
                   if-no-files-found: error
+                  # .output is a dot-directory, which upload-artifact skips by default.
+                  include-hidden-files: true
 
     submit-chrome:
         needs: prepare
